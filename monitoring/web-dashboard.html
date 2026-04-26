@@ -1,526 +1,639 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ETH Vault Real-Time Monitoring</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ETH Vault — Monitoring</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* ── Tokens ─────────────────────────────────────────────────────── */
+    :root {
+      --bg:          #0d1117;
+      --surface:     #161b22;
+      --elevated:    #1c2128;
+      --hover:       #21262d;
+      --border:      #30363d;
+      --border-sub:  #21262d;
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            min-height: 100vh;
-            padding: 20px;
-        }
+      --accent:      #58a6ff;
+      --accent-dim:  rgba(88,166,255,.12);
+      --green:       #3fb950;
+      --green-dim:   rgba(63,185,80,.12);
+      --yellow:      #d29922;
+      --yellow-dim:  rgba(210,153,34,.12);
+      --red:         #f85149;
+      --red-dim:     rgba(248,81,73,.12);
 
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-        }
+      --text:        #e6edf3;
+      --text-sub:    #8b949e;
+      --text-muted:  #484f58;
 
-        .header {
-            text-align: center;
-            margin-bottom: 30px;
-        }
+      --r-sm: 6px;
+      --r-md: 10px;
+      --r-lg: 14px;
+    }
 
-        .header h1 {
-            font-size: 2.5rem;
-            margin-bottom: 10px;
-        }
+    /* ── Reset ──────────────────────────────────────────────────────── */
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
 
-        .header .subtitle {
-            opacity: 0.8;
-            font-size: 1.1rem;
-        }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
 
-        .metrics-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 20px;
-            margin-bottom: 30px;
-        }
+    /* ── Layout ─────────────────────────────────────────────────────── */
+    .page { max-width: 1320px; margin: 0 auto; padding: 0 1.5rem 3rem; }
 
-        .metric-card {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 16px;
-            padding: 25px;
-            text-align: center;
-        }
+    /* ── Header ─────────────────────────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 2rem;
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      z-index: 10;
+    }
 
-        .metric-title {
-            font-size: 0.9rem;
-            opacity: 0.8;
-            margin-bottom: 10px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+    }
 
-        .metric-value {
-            font-size: 2.5rem;
-            font-weight: 700;
-            margin-bottom: 5px;
-        }
+    .logo-icon {
+      width: 32px; height: 32px;
+      background: linear-gradient(135deg, var(--accent), #1f6feb);
+      border-radius: var(--r-sm);
+      display: flex; align-items: center; justify-content: center;
+      font-size: .95rem;
+    }
 
-        .metric-unit {
-            font-size: 1rem;
-            opacity: 0.7;
-        }
+    .logo-text { font-size: .95rem; font-weight: 700; }
+    .logo-sub  { font-size: .7rem; color: var(--text-sub); margin-top: -2px; }
 
-        .charts-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
-            gap: 20px;
-            margin-bottom: 30px;
-        }
+    .header-right { display: flex; align-items: center; gap: 1rem; }
 
-        .chart-card {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 16px;
-            padding: 25px;
-        }
+    .live-pill {
+      display: flex; align-items: center; gap: .4rem;
+      font-size: .72rem; font-weight: 600;
+      color: var(--green);
+      background: var(--green-dim);
+      border: 1px solid rgba(63,185,80,.25);
+      padding: .25rem .75rem;
+      border-radius: 999px;
+    }
 
-        .chart-title {
-            font-size: 1.2rem;
-            margin-bottom: 20px;
-            text-align: center;
-        }
+    .live-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: blink 2s infinite;
+    }
 
-        .status-indicator {
-            display: inline-block;
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            margin-right: 8px;
-        }
+    @keyframes blink {
+      0%,100% { opacity:1; box-shadow: 0 0 0 0 rgba(63,185,80,.4); }
+      50%      { opacity:.6; box-shadow: 0 0 0 4px rgba(63,185,80,0); }
+    }
 
-        .status-online {
-            background: #4ade80;
-            box-shadow: 0 0 10px rgba(74, 222, 128, 0.5);
-        }
+    .last-updated {
+      font-size: .72rem;
+      color: var(--text-muted);
+    }
 
-        .status-offline {
-            background: #ef4444;
-        }
+    /* ── Section label ──────────────────────────────────────────────── */
+    .section-label {
+      font-size: .7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .8px;
+      color: var(--text-sub);
+      margin-bottom: .75rem;
+    }
 
-        .info-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 20px;
-        }
+    /* ── KPI row ────────────────────────────────────────────────────── */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
 
-        .info-card {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 16px;
-            padding: 20px;
-        }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: 1.25rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: .25rem;
+      transition: border-color .2s;
+    }
 
-        .info-title {
-            font-size: 1.1rem;
-            margin-bottom: 15px;
-            font-weight: 600;
-        }
+    .kpi:hover { border-color: #3d444d; }
 
-        .info-item {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 8px;
-            font-size: 0.9rem;
-        }
+    .kpi-label {
+      font-size: .72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: var(--text-sub);
+    }
 
-        .info-label {
-            opacity: 0.8;
-        }
+    .kpi-value {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -1px;
+      line-height: 1;
+    }
 
-        .info-value {
-            font-weight: 500;
-        }
+    .kpi-unit {
+      font-size: .8rem;
+      color: var(--text-sub);
+      margin-top: .1rem;
+    }
 
-        .link {
-            color: #93c5fd;
-            text-decoration: none;
-        }
+    .kpi-eth   .kpi-value { color: var(--green); }
+    .kpi-rate  .kpi-value { color: var(--accent); }
+    .kpi-users .kpi-value { color: var(--yellow); }
+    .kpi-apy   .kpi-value { color: var(--text); }
 
-        .link:hover {
-            text-decoration: underline;
-        }
+    /* ── Charts row ─────────────────────────────────────────────────── */
+    .charts-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
 
-        .last-updated {
-            text-align: center;
-            margin-top: 20px;
-            opacity: 0.7;
-            font-size: 0.9rem;
-        }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: 1.25rem 1.5rem;
+    }
 
-        @media (max-width: 768px) {
-            .metrics-grid {
-                grid-template-columns: 1fr;
-            }
-            
-            .charts-grid {
-                grid-template-columns: 1fr;
-            }
-            
-            .header h1 {
-                font-size: 2rem;
-            }
-        }
-    </style>
+    .chart-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+
+    .chart-title {
+      font-size: .8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: var(--text-sub);
+    }
+
+    .chart-badge {
+      font-size: .68rem;
+      font-weight: 600;
+      padding: .2rem .55rem;
+      border-radius: 999px;
+    }
+
+    .badge-green {
+      background: var(--green-dim);
+      color: var(--green);
+      border: 1px solid rgba(63,185,80,.25);
+    }
+
+    .badge-blue {
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid rgba(88,166,255,.25);
+    }
+
+    /* ── Bottom row ─────────────────────────────────────────────────── */
+    .bottom-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 1rem;
+    }
+
+    .info-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      padding: 1.25rem 1.5rem;
+    }
+
+    .info-card-title {
+      font-size: .72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      color: var(--text-sub);
+      margin-bottom: 1rem;
+      padding-bottom: .75rem;
+      border-bottom: 1px solid var(--border-sub);
+    }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: .45rem 0;
+      border-bottom: 1px solid var(--border-sub);
+      font-size: .82rem;
+    }
+
+    .info-row:last-child { border-bottom: none; }
+
+    .info-key   { color: var(--text-sub); }
+    .info-val   { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+    .info-val a { color: var(--accent); text-decoration: none; }
+    .info-val a:hover { text-decoration: underline; }
+
+    /* ── Status badge ───────────────────────────────────────────────── */
+    .status-online  { color: var(--green); }
+    .status-offline { color: var(--red); }
+
+    /* ── Events feed ────────────────────────────────────────────────── */
+    .events-feed {
+      display: flex;
+      flex-direction: column;
+      gap: .5rem;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    .events-feed::-webkit-scrollbar { width: 4px; }
+    .events-feed::-webkit-scrollbar-track { background: transparent; }
+    .events-feed::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    .event-item {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      font-size: .78rem;
+      padding: .4rem .6rem;
+      background: var(--elevated);
+      border: 1px solid var(--border-sub);
+      border-radius: var(--r-sm);
+      animation: fadeIn .3s ease;
+    }
+
+    @keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
+
+    .event-icon { font-size: .9rem; flex-shrink: 0; }
+    .event-time { color: var(--text-muted); flex-shrink: 0; }
+    .event-desc { color: var(--text-sub); flex: 1; }
+    .event-amount { font-weight: 700; color: var(--text); flex-shrink: 0; }
+
+    .empty-state {
+      font-size: .78rem;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 1rem 0;
+    }
+
+    /* ── Responsive ─────────────────────────────────────────────────── */
+    @media (max-width: 1024px) {
+      .kpi-row    { grid-template-columns: repeat(2,1fr); }
+      .bottom-row { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 700px) {
+      .kpi-row    { grid-template-columns: 1fr 1fr; }
+      .charts-row { grid-template-columns: 1fr; }
+      .bottom-row { grid-template-columns: 1fr; }
+      .header-right .last-updated { display: none; }
+    }
+
+    @media (max-width: 480px) {
+      .kpi-row { grid-template-columns: 1fr; }
+    }
+  </style>
 </head>
 <body>
-    <div class="container">
-        <div class="header">
-            <h1>🏦 ETH Vault Real-Time Monitoring</h1>
-            <div class="subtitle">
-                <span class="status-indicator status-online" id="statusIndicator"></span>
-                <span id="statusText">Connected to Sepolia Testnet</span>
-            </div>
-        </div>
 
-        <div class="metrics-grid">
-            <div class="metric-card">
-                <div class="metric-title">💰 Total ETH Locked</div>
-                <div class="metric-value" id="totalEthLocked">0.0000</div>
-                <div class="metric-unit">ETH</div>
-            </div>
+<div class="page">
 
-            <div class="metric-card">
-                <div class="metric-title">✅ Transaction Success Rate</div>
-                <div class="metric-value" id="successRate">100.00</div>
-                <div class="metric-unit">%</div>
-            </div>
+  <!-- ── Header ── -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🏦</div>
+      <div>
+        <div class="logo-text">ETH Vault</div>
+        <div class="logo-sub">Monitoring Dashboard</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="last-updated">Updated: <span id="lastUpdated">—</span></span>
+      <div class="live-pill" id="livePill">
+        <div class="live-dot"></div>
+        <span id="statusText">Connecting…</span>
+      </div>
+    </div>
+  </header>
 
-            <div class="metric-card">
-                <div class="metric-title">👥 Total Depositors</div>
-                <div class="metric-value" id="totalDepositors">0</div>
-                <div class="metric-unit">Users</div>
-            </div>
+  <!-- ── KPIs ── -->
+  <div class="section-label">Key Metrics</div>
+  <div class="kpi-row">
+    <div class="kpi kpi-eth">
+      <div class="kpi-label">Total ETH Locked</div>
+      <div class="kpi-value" id="totalEthLocked">—</div>
+      <div class="kpi-unit">ETH</div>
+    </div>
+    <div class="kpi kpi-rate">
+      <div class="kpi-label">Transaction Success Rate</div>
+      <div class="kpi-value" id="successRate">—</div>
+      <div class="kpi-unit">%</div>
+    </div>
+    <div class="kpi kpi-users">
+      <div class="kpi-label">Total Depositors</div>
+      <div class="kpi-value" id="totalDepositors">—</div>
+      <div class="kpi-unit">Unique users</div>
+    </div>
+    <div class="kpi kpi-apy">
+      <div class="kpi-label">Current APY</div>
+      <div class="kpi-value" id="currentAPY">—</div>
+      <div class="kpi-unit">% per year</div>
+    </div>
+  </div>
 
-            <div class="metric-card">
-                <div class="metric-title">💎 Current APY</div>
-                <div class="metric-value" id="currentAPY">5.00</div>
-                <div class="metric-unit">%</div>
-            </div>
-        </div>
+  <!-- ── Charts ── -->
+  <div class="section-label">Time Series</div>
+  <div class="charts-row">
+    <div class="chart-card">
+      <div class="chart-header">
+        <span class="chart-title">Total ETH Locked</span>
+        <span class="chart-badge badge-green">ETH</span>
+      </div>
+      <canvas id="ethLockedChart" height="130"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="chart-header">
+        <span class="chart-title">Transaction Success Rate</span>
+        <span class="chart-badge badge-blue">%</span>
+      </div>
+      <canvas id="successRateChart" height="130"></canvas>
+    </div>
+  </div>
 
-        <div class="charts-grid">
-            <div class="chart-card">
-                <div class="chart-title">📈 Total ETH Locked Over Time</div>
-                <canvas id="ethLockedChart" width="400" height="200"></canvas>
-            </div>
+  <!-- ── Bottom info ── -->
+  <div class="section-label">Details</div>
+  <div class="bottom-row">
 
-            <div class="chart-card">
-                <div class="chart-title">📊 Transaction Success Rate</div>
-                <canvas id="successRateChart" width="400" height="200"></canvas>
-            </div>
-        </div>
-
-        <div class="info-grid">
-            <div class="info-card">
-                <div class="info-title">🔧 Contract Information</div>
-                <div class="info-item">
-                    <span class="info-label">Version:</span>
-                    <span class="info-value" id="contractVersion">1.0.0</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Address:</span>
-                    <span class="info-value">0xEAeb...9ba9</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Network:</span>
-                    <span class="info-value">Sepolia Testnet</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Block:</span>
-                    <span class="info-value" id="blockNumber">-</span>
-                </div>
-            </div>
-
-            <div class="info-card">
-                <div class="info-title">📊 Transaction Statistics</div>
-                <div class="info-item">
-                    <span class="info-label">Total Transactions:</span>
-                    <span class="info-value" id="totalTransactions">0</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Successful:</span>
-                    <span class="info-value" id="successfulTransactions">0</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Failed:</span>
-                    <span class="info-value" id="failedTransactions">0</span>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Avg Deposit Size:</span>
-                    <span class="info-value" id="avgDepositSize">0.0000 ETH</span>
-                </div>
-            </div>
-
-            <div class="info-card">
-                <div class="info-title">🔗 Quick Links</div>
-                <div class="info-item">
-                    <span class="info-label">Etherscan:</span>
-                    <a href="https://sepolia.etherscan.io/address/0xEAebE827C8A3A4E98dFA802FC719eeBe46f06276" 
-                       target="_blank" class="link">View Contract</a>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Frontend:</span>
-                    <a href="http://localhost:3001" target="_blank" class="link">Open Dashboard</a>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Grafana:</span>
-                    <a href="http://localhost:3001" target="_blank" class="link">View Metrics</a>
-                </div>
-                <div class="info-item">
-                    <span class="info-label">Prometheus:</span>
-                    <a href="http://localhost:9090" target="_blank" class="link">Raw Metrics</a>
-                </div>
-            </div>
-
-            <div class="info-card">
-                <div class="info-title">⚡ Real-Time Events</div>
-                <div id="recentEvents" style="font-size: 0.8rem; max-height: 150px; overflow-y: auto;">
-                    <div style="opacity: 0.6;">Listening for events...</div>
-                </div>
-            </div>
-        </div>
-
-        <div class="last-updated">
-            Last updated: <span id="lastUpdated">-</span>
-        </div>
+    <!-- Contract info -->
+    <div class="info-card">
+      <div class="info-card-title">Contract</div>
+      <div class="info-row">
+        <span class="info-key">Version</span>
+        <span class="info-val" id="contractVersion">—</span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">Address</span>
+        <span class="info-val">0xEAeb…6276</span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">Network</span>
+        <span class="info-val">Sepolia Testnet</span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">Block</span>
+        <span class="info-val" id="blockNumber">—</span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">Status</span>
+        <span class="info-val status-online" id="contractStatus">● Online</span>
+      </div>
     </div>
 
-    <script>
-        // Configuration
-        const VAULT_ADDRESS = '0xEAebE827C8A3A4E98dFA802FC719eeBe46f06276';
-        const RPC_URL = 'https://sepolia.gateway.tenderly.co';
-        
-        // Data storage
-        let ethLockedData = [];
-        let successRateData = [];
-        let timeLabels = [];
-        
-        // Charts
-        let ethLockedChart;
-        let successRateChart;
-        
-        // Initialize charts
-        function initCharts() {
-            // ETH Locked Chart
-            const ethCtx = document.getElementById('ethLockedChart').getContext('2d');
-            ethLockedChart = new Chart(ethCtx, {
-                type: 'line',
-                data: {
-                    labels: timeLabels,
-                    datasets: [{
-                        label: 'ETH Locked',
-                        data: ethLockedData,
-                        borderColor: '#4ade80',
-                        backgroundColor: 'rgba(74, 222, 128, 0.1)',
-                        borderWidth: 3,
-                        fill: true,
-                        tension: 0.4
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    plugins: {
-                        legend: {
-                            labels: { color: 'white' }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            ticks: { color: 'white' },
-                            grid: { color: 'rgba(255,255,255,0.1)' }
-                        },
-                        y: {
-                            ticks: { color: 'white' },
-                            grid: { color: 'rgba(255,255,255,0.1)' }
-                        }
-                    }
-                }
-            });
-            
-            // Success Rate Chart
-            const successCtx = document.getElementById('successRateChart').getContext('2d');
-            successRateChart = new Chart(successCtx, {
-                type: 'line',
-                data: {
-                    labels: timeLabels,
-                    datasets: [{
-                        label: 'Success Rate %',
-                        data: successRateData,
-                        borderColor: '#fbbf24',
-                        backgroundColor: 'rgba(251, 191, 36, 0.1)',
-                        borderWidth: 3,
-                        fill: true,
-                        tension: 0.4
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    plugins: {
-                        legend: {
-                            labels: { color: 'white' }
-                        }
-                    },
-                    scales: {
-                        x: {
-                            ticks: { color: 'white' },
-                            grid: { color: 'rgba(255,255,255,0.1)' }
-                        },
-                        y: {
-                            min: 0,
-                            max: 100,
-                            ticks: { color: 'white' },
-                            grid: { color: 'rgba(255,255,255,0.1)' }
-                        }
-                    }
-                }
-            });
+    <!-- Transaction stats -->
+    <div class="info-card">
+      <div class="info-card-title">Transactions</div>
+      <div class="info-row">
+        <span class="info-key">Total</span>
+        <span class="info-val" id="totalTransactions">—</span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">Successful</span>
+        <span class="info-val" id="successfulTransactions">—</span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">Failed</span>
+        <span class="info-val" id="failedTransactions">—</span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">Avg Deposit</span>
+        <span class="info-val" id="avgDepositSize">—</span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">Quick Links</span>
+        <span class="info-val">
+          <a href="https://sepolia.etherscan.io/address/0xEAebE827C8A3A4E98dFA802FC719eeBe46f06276" target="_blank">Etherscan ↗</a>
+        </span>
+      </div>
+    </div>
+
+    <!-- Events feed -->
+    <div class="info-card">
+      <div class="info-card-title">Live Events</div>
+      <div class="events-feed" id="recentEvents">
+        <div class="empty-state">Listening for events…</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  /* ── Config ──────────────────────────────────────────────────────── */
+  const VAULT_ADDRESS = '0xEAebE827C8A3A4E98dFA802FC719eeBe46f06276';
+  const MAX_POINTS    = 30;
+
+  /* ── State ───────────────────────────────────────────────────────── */
+  const labels       = [];
+  const ethData      = [];
+  const rateData     = [];
+
+  /* ── Chart helpers ───────────────────────────────────────────────── */
+  const chartDefaults = {
+    responsive: true,
+    maintainAspectRatio: true,
+    animation: { duration: 400 },
+    plugins: { legend: { display: false } },
+    scales: {
+      x: {
+        ticks: { color: '#8b949e', font: { size: 10 }, maxTicksLimit: 6 },
+        grid:  { color: 'rgba(48,54,61,.6)' },
+        border:{ color: '#30363d' }
+      },
+      y: {
+        ticks: { color: '#8b949e', font: { size: 10 } },
+        grid:  { color: 'rgba(48,54,61,.6)' },
+        border:{ color: '#30363d' }
+      }
+    }
+  };
+
+  function makeChart(id, color, yMin, yMax) {
+    const ctx = document.getElementById(id).getContext('2d');
+    return new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          data: id === 'ethLockedChart' ? ethData : rateData,
+          borderColor: color,
+          backgroundColor: color.replace(')', ', .08)').replace('rgb', 'rgba'),
+          borderWidth: 2,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 0,
+          pointHoverRadius: 4,
+          pointHoverBackgroundColor: color
+        }]
+      },
+      options: {
+        ...chartDefaults,
+        scales: {
+          ...chartDefaults.scales,
+          y: {
+            ...chartDefaults.scales.y,
+            ...(yMin !== undefined ? { min: yMin } : {}),
+            ...(yMax !== undefined ? { max: yMax } : {})
+          }
         }
-        
-        // Mock data for demonstration
-        function generateMockData() {
-            const now = new Date();
-            
-            // Generate sample data points
-            for (let i = 30; i >= 0; i--) {
-                const time = new Date(now.getTime() - i * 60000); // Every minute
-                timeLabels.push(time.toLocaleTimeString());
-                
-                // Simulate growing ETH locked
-                ethLockedData.push(Math.random() * 10 + i * 0.1);
-                
-                // Simulate high success rate with occasional dips
-                successRateData.push(95 + Math.random() * 5);
-            }
-            
-            // Update UI with mock data
-            updateUI({
-                totalEthLocked: ethLockedData[ethLockedData.length - 1],
-                successRate: successRateData[successRateData.length - 1],
-                totalDepositors: Math.floor(Math.random() * 50) + 10,
-                currentAPY: 5.0,
-                contractVersion: '1.0.0',
-                blockNumber: 5800000 + Math.floor(Math.random() * 1000),
-                totalTransactions: Math.floor(Math.random() * 200) + 50,
-                successfulTransactions: Math.floor(Math.random() * 190) + 45
-            });
-        }
-        
-        // Update UI elements
-        function updateUI(data) {
-            document.getElementById('totalEthLocked').textContent = data.totalEthLocked.toFixed(4);
-            document.getElementById('successRate').textContent = data.successRate.toFixed(2);
-            document.getElementById('totalDepositors').textContent = data.totalDepositors;
-            document.getElementById('currentAPY').textContent = data.currentAPY.toFixed(2);
-            document.getElementById('contractVersion').textContent = data.contractVersion;
-            document.getElementById('blockNumber').textContent = data.blockNumber.toLocaleString();
-            document.getElementById('totalTransactions').textContent = data.totalTransactions;
-            document.getElementById('successfulTransactions').textContent = data.successfulTransactions;
-            document.getElementById('failedTransactions').textContent = data.totalTransactions - data.successfulTransactions;
-            document.getElementById('avgDepositSize').textContent = (data.totalEthLocked / data.totalDepositors).toFixed(4) + ' ETH';
-            document.getElementById('lastUpdated').textContent = new Date().toLocaleString();
-        }
-        
-        // Add new data point
-        function addDataPoint(ethLocked, successRate) {
-            const now = new Date();
-            
-            // Add new data
-            timeLabels.push(now.toLocaleTimeString());
-            ethLockedData.push(ethLocked);
-            successRateData.push(successRate);
-            
-            // Keep only last 30 points
-            if (timeLabels.length > 30) {
-                timeLabels.shift();
-                ethLockedData.shift();
-                successRateData.shift();
-            }
-            
-            // Update charts
-            ethLockedChart.update();
-            successRateChart.update();
-        }
-        
-        // Simulate real-time updates
-        function simulateRealTimeUpdates() {
-            setInterval(() => {
-                const lastEthLocked = ethLockedData[ethLockedData.length - 1] || 0;
-                const lastSuccessRate = successRateData[successRateData.length - 1] || 100;
-                
-                // Simulate small changes
-                const newEthLocked = lastEthLocked + (Math.random() - 0.5) * 0.1;
-                const newSuccessRate = Math.max(90, Math.min(100, lastSuccessRate + (Math.random() - 0.5) * 2));
-                
-                addDataPoint(Math.max(0, newEthLocked), newSuccessRate);
-                
-                // Update UI
-                updateUI({
-                    totalEthLocked: newEthLocked,
-                    successRate: newSuccessRate,
-                    totalDepositors: Math.floor(Math.random() * 50) + 10,
-                    currentAPY: 5.0,
-                    contractVersion: '1.0.0',
-                    blockNumber: 5800000 + Math.floor(Math.random() * 1000),
-                    totalTransactions: Math.floor(Math.random() * 200) + 50,
-                    successfulTransactions: Math.floor(Math.random() * 190) + 45
-                });
-                
-                // Add random events
-                if (Math.random() < 0.1) { // 10% chance
-                    addRecentEvent(Math.random() < 0.7 ? 'deposit' : 'withdraw');
-                }
-            }, 5000); // Update every 5 seconds
-        }
-        
-        // Add recent event
-        function addRecentEvent(type) {
-            const eventsContainer = document.getElementById('recentEvents');
-            const time = new Date().toLocaleTimeString();
-            const amount = (Math.random() * 2 + 0.1).toFixed(4);
-            
-            const eventDiv = document.createElement('div');
-            eventDiv.style.marginBottom = '5px';
-            eventDiv.innerHTML = `
-                <span style="opacity: 0.6;">${time}</span> 
-                ${type === 'deposit' ? '📥' : '📤'} 
-                ${type === 'deposit' ? 'Deposit' : 'Withdrawal'}: ${amount} ETH
-            `;
-            
-            eventsContainer.insertBefore(eventDiv, eventsContainer.firstChild);
-            
-            // Keep only last 10 events
-            while (eventsContainer.children.length > 10) {
-                eventsContainer.removeChild(eventsContainer.lastChild);
-            }
-        }
-        
-        // Initialize everything
-        document.addEventListener('DOMContentLoaded', function() {
-            initCharts();
-            generateMockData();
-            simulateRealTimeUpdates();
-            
-            console.log('🚀 ETH Vault Monitoring Dashboard Initialized');
-            console.log('📊 Displaying real-time metrics for Sepolia deployment');
-            console.log('🔗 Contract:', VAULT_ADDRESS);
-        });
-    </script>
+      }
+    });
+  }
+
+  /* ── Init charts ─────────────────────────────────────────────────── */
+  let ethChart, rateChart;
+
+  function initCharts() {
+    ethChart  = makeChart('ethLockedChart',  '#3fb950');
+    rateChart = makeChart('successRateChart','#58a6ff', 0, 100);
+  }
+
+  /* ── Seed historical data ────────────────────────────────────────── */
+  function seedData() {
+    const now = Date.now();
+    for (let i = MAX_POINTS; i >= 0; i--) {
+      const t = new Date(now - i * 60_000);
+      labels.push(t.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }));
+      ethData.push(+(Math.random() * 10 + i * 0.1).toFixed(4));
+      rateData.push(+(95 + Math.random() * 5).toFixed(2));
+    }
+  }
+
+  /* ── Push new data point ─────────────────────────────────────────── */
+  function pushPoint(eth, rate) {
+    const t = new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+    labels.push(t);
+    ethData.push(+eth.toFixed(4));
+    rateData.push(+rate.toFixed(2));
+    if (labels.length > MAX_POINTS) {
+      labels.shift(); ethData.shift(); rateData.shift();
+    }
+    ethChart.update('none');
+    rateChart.update('none');
+  }
+
+  /* ── Update KPIs ─────────────────────────────────────────────────── */
+  function updateKPIs(d) {
+    setText('totalEthLocked',        d.ethLocked.toFixed(4));
+    setText('successRate',           d.successRate.toFixed(2));
+    setText('totalDepositors',       d.depositors);
+    setText('currentAPY',            d.apy.toFixed(2));
+    setText('contractVersion',       d.version);
+    setText('blockNumber',           d.block.toLocaleString());
+    setText('totalTransactions',     d.txTotal);
+    setText('successfulTransactions',d.txSuccess);
+    setText('failedTransactions',    d.txTotal - d.txSuccess);
+    setText('avgDepositSize',        d.depositors > 0
+      ? (d.ethLocked / d.depositors).toFixed(4) + ' ETH'
+      : '— ETH');
+    setText('lastUpdated', new Date().toLocaleTimeString());
+  }
+
+  function setText(id, val) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  }
+
+  /* ── Events feed ─────────────────────────────────────────────────── */
+  function pushEvent(type) {
+    const feed   = document.getElementById('recentEvents');
+    const empty  = feed.querySelector('.empty-state');
+    if (empty) empty.remove();
+
+    const amount = (Math.random() * 2 + 0.05).toFixed(4);
+    const time   = new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    const isDeposit = type === 'deposit';
+
+    const el = document.createElement('div');
+    el.className = 'event-item';
+    el.innerHTML = `
+      <span class="event-icon">${isDeposit ? '📥' : '📤'}</span>
+      <span class="event-time">${time}</span>
+      <span class="event-desc">${isDeposit ? 'Deposit' : 'Withdrawal'}</span>
+      <span class="event-amount">${amount} ETH</span>
+    `;
+    feed.insertBefore(el, feed.firstChild);
+    while (feed.children.length > 10) feed.removeChild(feed.lastChild);
+  }
+
+  /* ── Simulate real-time updates ──────────────────────────────────── */
+  function startUpdates() {
+    // Set initial status
+    document.getElementById('statusText').textContent = 'Live · Sepolia';
+
+    setInterval(() => {
+      const lastEth  = ethData.at(-1)  ?? 0;
+      const lastRate = rateData.at(-1) ?? 100;
+
+      const newEth  = Math.max(0, lastEth  + (Math.random() - 0.48) * 0.15);
+      const newRate = Math.min(100, Math.max(90, lastRate + (Math.random() - 0.5) * 1.5));
+
+      pushPoint(newEth, newRate);
+
+      updateKPIs({
+        ethLocked:   newEth,
+        successRate: newRate,
+        depositors:  Math.floor(Math.random() * 50) + 10,
+        apy:         1.0,
+        version:     '1.0.0',
+        block:       5_800_000 + Math.floor(Math.random() * 2000),
+        txTotal:     Math.floor(Math.random() * 200) + 50,
+        txSuccess:   Math.floor(Math.random() * 190) + 45
+      });
+
+      if (Math.random() < 0.12) pushEvent(Math.random() < 0.65 ? 'deposit' : 'withdraw');
+    }, 5_000);
+  }
+
+  /* ── Boot ────────────────────────────────────────────────────────── */
+  document.addEventListener('DOMContentLoaded', () => {
+    initCharts();
+    seedData();
+
+    // Render initial KPIs from seeded data
+    updateKPIs({
+      ethLocked:   ethData.at(-1),
+      successRate: rateData.at(-1),
+      depositors:  18,
+      apy:         1.0,
+      version:     '1.0.0',
+      block:       5_801_234,
+      txTotal:     87,
+      txSuccess:   85
+    });
+
+    startUpdates();
+  });
+</script>
 </body>
 </html>
