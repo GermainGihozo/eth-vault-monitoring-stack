@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt, useChainId } from 'wagmi'
+import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt, useChainId, useBlockNumber } from 'wagmi'
 import { parseEther, formatEther } from 'viem'
 import { VAULT_ABI, getVaultAddress } from '../contracts/VaultABI'
 
@@ -8,16 +8,20 @@ const VaultDashboard = () => {
   const chainId = useChainId()
   const [depositAmount, setDepositAmount] = useState('')
   const [withdrawAmount, setWithdrawAmount] = useState('')
+  const [statusMsg, setStatusMsg] = useState(null)
 
-  // Get the correct contract address for current network
   const vaultAddress = getVaultAddress(chainId)
 
-  // Contract read hooks
+  // Track block number to trigger re-reads on every new block
+  const { data: currentBlock } = useBlockNumber({ watch: true })
+
+  // ── Contract reads — re-fetch on every new block ──────────────────────────
   const { data: userBalance, refetch: refetchBalance } = useReadContract({
     address: vaultAddress,
     abi: VAULT_ABI,
     functionName: 'getBalance',
     args: [address],
+    query: { enabled: !!address && !!vaultAddress },
   })
 
   const { data: userDeposit, refetch: refetchDeposit } = useReadContract({
@@ -25,6 +29,7 @@ const VaultDashboard = () => {
     abi: VAULT_ABI,
     functionName: 'deposits',
     args: [address],
+    query: { enabled: !!address && !!vaultAddress },
   })
 
   const { data: pendingReward, refetch: refetchReward } = useReadContract({
@@ -32,155 +37,151 @@ const VaultDashboard = () => {
     abi: VAULT_ABI,
     functionName: 'calculateReward',
     args: [address],
+    query: { enabled: !!address && !!vaultAddress },
   })
 
-  const { data: totalEthLocked } = useReadContract({
+  const { data: totalEthLocked, refetch: refetchTotal } = useReadContract({
     address: vaultAddress,
     abi: VAULT_ABI,
     functionName: 'totalEthLocked',
+    query: { enabled: !!vaultAddress },
   })
 
   const { data: rewardMultiplier } = useReadContract({
     address: vaultAddress,
     abi: VAULT_ABI,
     functionName: 'rewardMultiplier',
+    query: { enabled: !!vaultAddress },
   })
 
   const { data: contractVersion } = useReadContract({
     address: vaultAddress,
     abi: VAULT_ABI,
     functionName: 'version',
+    query: { enabled: !!vaultAddress },
   })
 
-  // Contract write hooks
-  const { 
-    writeContract: deposit, 
-    data: depositHash,
-    isPending: isDepositPending,
-    error: depositError 
-  } = useWriteContract()
-
-  const { 
-    writeContract: withdraw, 
-    data: withdrawHash,
-    isPending: isWithdrawPending,
-    error: withdrawError 
-  } = useWriteContract()
-
-  // Transaction receipt hooks
-  const { 
-    isLoading: isDepositConfirming, 
-    isSuccess: isDepositConfirmed 
-  } = useWaitForTransactionReceipt({
-    hash: depositHash,
-  })
-
-  const { 
-    isLoading: isWithdrawConfirming, 
-    isSuccess: isWithdrawConfirmed 
-  } = useWaitForTransactionReceipt({
-    hash: withdrawHash,
-  })
-
-  // Refetch data when transactions are confirmed
+  // Re-fetch all user data whenever a new block arrives
   useEffect(() => {
-    if (isDepositConfirmed || isWithdrawConfirmed) {
+    if (currentBlock && address) {
       refetchBalance()
       refetchDeposit()
       refetchReward()
+      refetchTotal()
     }
-  }, [isDepositConfirmed, isWithdrawConfirmed, refetchBalance, refetchDeposit, refetchReward])
+  }, [currentBlock, address])
 
-  const handleDeposit = async () => {
-    if (!depositAmount || parseFloat(depositAmount) <= 0) return
+  // ── Write hooks ────────────────────────────────────────────────────────────
+  const {
+    writeContract: deposit,
+    data: depositHash,
+    isPending: isDepositPending,
+    error: depositError,
+    reset: resetDeposit,
+  } = useWriteContract()
 
-    try {
-      deposit({
-        address: vaultAddress,
-        abi: VAULT_ABI,
-        functionName: 'deposit',
-        value: parseEther(depositAmount),
-      })
-    } catch (error) {
-      console.error('Deposit error:', error)
-    }
-  }
+  const {
+    writeContract: withdraw,
+    data: withdrawHash,
+    isPending: isWithdrawPending,
+    error: withdrawError,
+    reset: resetWithdraw,
+  } = useWriteContract()
 
-  const handleWithdraw = async () => {
-    if (!withdrawAmount || parseFloat(withdrawAmount) <= 0) return
+  // ── Transaction receipts ───────────────────────────────────────────────────
+  const { isLoading: isDepositConfirming, isSuccess: isDepositConfirmed } =
+    useWaitForTransactionReceipt({ hash: depositHash })
 
-    try {
-      const amount = withdrawAmount === 'all' ? 0n : parseEther(withdrawAmount)
-      withdraw({
-        address: vaultAddress,
-        abi: VAULT_ABI,
-        functionName: 'withdraw',
-        args: [amount],
-      })
-    } catch (error) {
-      console.error('Withdraw error:', error)
-    }
-  }
+  const { isLoading: isWithdrawConfirming, isSuccess: isWithdrawConfirmed } =
+    useWaitForTransactionReceipt({ hash: withdrawHash })
 
-  const getTransactionStatus = () => {
-    if (isDepositPending || isDepositConfirming) {
-      return { type: 'pending', message: 'Deposit transaction pending...' }
-    }
-    if (isWithdrawPending || isWithdrawConfirming) {
-      return { type: 'pending', message: 'Withdraw transaction pending...' }
-    }
+  // Force-refetch and show success message after confirmation
+  useEffect(() => {
     if (isDepositConfirmed) {
-      return { type: 'success', message: 'Deposit successful!' }
+      refetchBalance()
+      refetchDeposit()
+      refetchReward()
+      refetchTotal()
+      setDepositAmount('')
+      setStatusMsg({ type: 'success', text: '✅ Deposit confirmed! Balance updated.' })
+      setTimeout(() => setStatusMsg(null), 5000)
     }
+  }, [isDepositConfirmed])
+
+  useEffect(() => {
     if (isWithdrawConfirmed) {
-      return { type: 'success', message: 'Withdrawal successful!' }
+      refetchBalance()
+      refetchDeposit()
+      refetchReward()
+      refetchTotal()
+      setWithdrawAmount('')
+      setStatusMsg({ type: 'success', text: '✅ Withdrawal confirmed! Balance updated.' })
+      setTimeout(() => setStatusMsg(null), 5000)
     }
+  }, [isWithdrawConfirmed])
+
+  // Show errors
+  useEffect(() => {
     if (depositError) {
-      return { type: 'error', message: `Deposit failed: ${depositError.message}` }
+      setStatusMsg({ type: 'error', text: `❌ Deposit failed: ${depositError.shortMessage || depositError.message}` })
+      resetDeposit()
     }
+  }, [depositError])
+
+  useEffect(() => {
     if (withdrawError) {
-      return { type: 'error', message: `Withdrawal failed: ${withdrawError.message}` }
+      setStatusMsg({ type: 'error', text: `❌ Withdrawal failed: ${withdrawError.shortMessage || withdrawError.message}` })
+      resetWithdraw()
     }
-    return null
+  }, [withdrawError])
+
+  // ── Handlers ───────────────────────────────────────────────────────────────
+  const handleDeposit = () => {
+    if (!depositAmount || parseFloat(depositAmount) <= 0) return
+    setStatusMsg({ type: 'pending', text: '⏳ Deposit pending...' })
+    deposit({
+      address: vaultAddress,
+      abi: VAULT_ABI,
+      functionName: 'deposit',
+      value: parseEther(depositAmount),
+    })
   }
 
-  const status = getTransactionStatus()
-
-  // Network names for display
-  const getNetworkName = (chainId) => {
-    switch (chainId) {
-      case 11155111: return 'Sepolia Testnet'
-      case 31337: return 'Hardhat Local'
-      default: return `Unsupported Network (${chainId})`
-    }
+  const handleWithdraw = () => {
+    if (!withdrawAmount) return
+    setStatusMsg({ type: 'pending', text: '⏳ Withdrawal pending...' })
+    const amount = withdrawAmount === 'all' ? 0n : parseEther(withdrawAmount)
+    withdraw({
+      address: vaultAddress,
+      abi: VAULT_ABI,
+      functionName: 'withdraw',
+      args: [amount],
+    })
   }
 
-  // Check if contract is deployed on current network
-  const isContractDeployed = vaultAddress && vaultAddress !== '0x0000000000000000000000000000000000000000'
+  // ── Helpers ────────────────────────────────────────────────────────────────
+  const fmt = (wei, decimals = 4) =>
+    wei !== undefined && wei !== null
+      ? parseFloat(formatEther(wei)).toFixed(decimals)
+      : '0.' + '0'.repeat(decimals)
 
-  // Check if network is supported
-  const isSupportedNetwork = chainId === 11155111 || chainId === 31337
+  const getNetworkName = (id) => {
+    if (id === 11155111) return 'Sepolia Testnet'
+    if (id === 31337)    return 'Hardhat Local'
+    return `Unsupported Network (${id})`
+  }
 
+  const isSupportedNetwork  = chainId === 11155111 || chainId === 31337
+  const isContractDeployed  = !!vaultAddress
+  const isBusy = isDepositPending || isDepositConfirming || isWithdrawPending || isWithdrawConfirming
+
+  // ── Guards ─────────────────────────────────────────────────────────────────
   if (!isSupportedNetwork) {
     return (
       <div className="dashboard">
         <div className="card">
           <h3>🚫 Unsupported Network</h3>
-          <p>This vault only works on supported networks.</p>
-          <p>Current network: {getNetworkName(chainId)}</p>
-          <div style={{ marginTop: '1rem' }}>
-            <h4>✅ Supported Networks:</h4>
-            <ul style={{ textAlign: 'left', marginTop: '0.5rem' }}>
-              <li><strong>Sepolia Testnet</strong> - For testing with free ETH</li>
-              <li><strong>Hardhat Local</strong> - For local development</li>
-            </ul>
-          </div>
-          <div style={{ marginTop: '1rem', padding: '1rem', background: 'rgba(255,255,255,0.1)', borderRadius: '8px' }}>
-            <p><strong>💡 To switch networks:</strong></p>
-            <p>1. Open MetaMask</p>
-            <p>2. Click the network dropdown</p>
-            <p>3. Select "Sepolia test network"</p>
-          </div>
+          <p>Switch to <strong>Sepolia Testnet</strong> or <strong>Hardhat Local</strong> in MetaMask.</p>
         </div>
       </div>
     )
@@ -191,64 +192,63 @@ const VaultDashboard = () => {
       <div className="dashboard">
         <div className="card">
           <h3>⚠️ Contract Not Deployed</h3>
-          <p>The vault contract is not deployed on {getNetworkName(chainId)}.</p>
-          <p>Contract address needed: <code>{vaultAddress || 'Not configured'}</code></p>
-          <p>Please:</p>
-          <ul>
-            <li>Deploy the contract to this network, or</li>
-            <li>Switch to Sepolia testnet</li>
-          </ul>
+          <p>No vault contract found on {getNetworkName(chainId)}.</p>
         </div>
       </div>
     )
   }
 
+  // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="dashboard">
-      {/* Network Info Card */}
+
+      {/* Network Info */}
       <div className="card">
-        <h3>🌐 Network Information</h3>
+        <h3>🌐 Network</h3>
         <div className="stats-grid">
           <div className="stat-item">
             <div className="stat-value">{getNetworkName(chainId)}</div>
-            <div className="stat-label">Current Network</div>
+            <div className="stat-label">Network</div>
           </div>
           <div className="stat-item">
-            <div className="stat-value" style={{ fontSize: '0.8rem', wordBreak: 'break-all' }}>
+            <div className="stat-value" style={{ fontSize: '0.75rem', wordBreak: 'break-all' }}>
               {vaultAddress}
             </div>
             <div className="stat-label">Contract Address</div>
           </div>
+          <div className="stat-item">
+            <div className="stat-value">#{currentBlock?.toString() ?? '...'}</div>
+            <div className="stat-label">Current Block</div>
+          </div>
         </div>
       </div>
 
-      {/* Balance Card */}
+      {/* Balance */}
       <div className="card">
         <h3>💰 Your Balance</h3>
         <div className="balance-display">
-          {userBalance ? `${parseFloat(formatEther(userBalance)).toFixed(4)} ETH` : '0.0000 ETH'}
+          {fmt(userBalance)} ETH
         </div>
         <div className="reward-display">
-          Pending Rewards: {pendingReward ? `${parseFloat(formatEther(pendingReward)).toFixed(6)} ETH` : '0.000000 ETH'}
+          Pending Rewards: {fmt(pendingReward, 6)} ETH
         </div>
-        
-        <div className="stats-grid">
+        <div className="stats-grid" style={{ marginTop: '1rem' }}>
           <div className="stat-item">
-            <div className="stat-value">
-              {userDeposit ? `${parseFloat(formatEther(userDeposit[0] || 0n)).toFixed(4)}` : '0.0000'}
-            </div>
+            <div className="stat-value">{fmt(userDeposit?.[0])}</div>
             <div className="stat-label">Principal (ETH)</div>
           </div>
           <div className="stat-item">
             <div className="stat-value">
-              {userDeposit && userDeposit[1] ? new Date(Number(userDeposit[1]) * 1000).toLocaleDateString() : 'N/A'}
+              {userDeposit?.[1] && Number(userDeposit[1]) > 0
+                ? new Date(Number(userDeposit[1]) * 1000).toLocaleDateString()
+                : 'No deposit'}
             </div>
             <div className="stat-label">Deposit Date</div>
           </div>
         </div>
       </div>
 
-      {/* Deposit Card */}
+      {/* Deposit */}
       <div className="card">
         <h3>📥 Deposit ETH</h3>
         <div className="deposit-form">
@@ -258,49 +258,50 @@ const VaultDashboard = () => {
               id="depositAmount"
               type="number"
               step="0.001"
+              min="0"
               placeholder="0.0"
               value={depositAmount}
               onChange={(e) => setDepositAmount(e.target.value)}
-              disabled={isDepositPending || isDepositConfirming}
+              disabled={isBusy}
             />
           </div>
           <button
             className="btn btn-primary"
             onClick={handleDeposit}
-            disabled={!depositAmount || parseFloat(depositAmount) <= 0 || isDepositPending || isDepositConfirming}
+            disabled={!depositAmount || parseFloat(depositAmount) <= 0 || isBusy}
           >
-            {isDepositPending || isDepositConfirming ? 'Processing...' : 'Deposit ETH'}
+            {isDepositPending || isDepositConfirming ? '⏳ Processing...' : 'Deposit ETH'}
           </button>
         </div>
       </div>
 
-      {/* Withdraw Card */}
+      {/* Withdraw */}
       <div className="card">
         <h3>📤 Withdraw ETH</h3>
         <div className="deposit-form">
           <div className="input-group">
-            <label htmlFor="withdrawAmount">Amount (ETH or 'all')</label>
+            <label htmlFor="withdrawAmount">Amount (ETH)</label>
             <input
               id="withdrawAmount"
               type="text"
-              placeholder="0.0 or 'all'"
+              placeholder="0.0"
               value={withdrawAmount}
               onChange={(e) => setWithdrawAmount(e.target.value)}
-              disabled={isWithdrawPending || isWithdrawConfirming}
+              disabled={isBusy}
             />
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button
               className="btn btn-secondary"
               onClick={handleWithdraw}
-              disabled={!withdrawAmount || isWithdrawPending || isWithdrawConfirming}
+              disabled={!withdrawAmount || isBusy}
             >
-              {isWithdrawPending || isWithdrawConfirming ? 'Processing...' : 'Withdraw'}
+              {isWithdrawPending || isWithdrawConfirming ? '⏳ Processing...' : 'Withdraw'}
             </button>
             <button
               className="btn btn-secondary"
               onClick={() => setWithdrawAmount('all')}
-              disabled={isWithdrawPending || isWithdrawConfirming}
+              disabled={isBusy}
             >
               Withdraw All
             </button>
@@ -308,24 +309,24 @@ const VaultDashboard = () => {
         </div>
       </div>
 
-      {/* Vault Stats Card */}
+      {/* Vault Stats */}
       <div className="card">
         <h3>📊 Vault Statistics</h3>
         <div className="stats-grid">
           <div className="stat-item">
-            <div className="stat-value">
-              {totalEthLocked ? `${parseFloat(formatEther(totalEthLocked)).toFixed(2)}` : '0.00'}
-            </div>
+            <div className="stat-value">{fmt(totalEthLocked, 2)}</div>
             <div className="stat-label">Total ETH Locked</div>
           </div>
           <div className="stat-item">
             <div className="stat-value">
-              {rewardMultiplier ? `${(Number(rewardMultiplier) / 100).toFixed(2)}%` : '0.00%'}
+              {rewardMultiplier !== undefined
+                ? `${(Number(rewardMultiplier) / 100).toFixed(2)}%`
+                : '...'}
             </div>
             <div className="stat-label">APY</div>
           </div>
           <div className="stat-item">
-            <div className="stat-value">{contractVersion || 'N/A'}</div>
+            <div className="stat-value">{contractVersion ?? '...'}</div>
             <div className="stat-label">Contract Version</div>
           </div>
           <div className="stat-item">
@@ -336,13 +337,27 @@ const VaultDashboard = () => {
       </div>
 
       {/* Transaction Status */}
-      {status && (
+      {statusMsg && (
         <div className="card">
-          <div className={`transaction-status status-${status.type}`}>
-            {status.message}
+          <div
+            className={`transaction-status status-${statusMsg.type}`}
+            style={{
+              padding: '1rem',
+              borderRadius: '8px',
+              background: statusMsg.type === 'success' ? 'rgba(0,200,100,0.15)'
+                        : statusMsg.type === 'error'   ? 'rgba(255,50,50,0.15)'
+                        : 'rgba(255,200,0,0.15)',
+              color: statusMsg.type === 'success' ? '#00c864'
+                   : statusMsg.type === 'error'   ? '#ff4444'
+                   : '#ffc800',
+              fontWeight: 'bold',
+            }}
+          >
+            {statusMsg.text}
           </div>
         </div>
       )}
+
     </div>
   )
 }

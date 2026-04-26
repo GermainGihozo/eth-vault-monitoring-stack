@@ -48,6 +48,12 @@ module.exports = {
       url: "http://127.0.0.1:8545",
       chainId: 31337,
     },
+    dockerlocal: {
+      url: "http://hardhat-node:8545",
+      chainId: 31337,
+      timeout: 120000,
+      httpHeaders: { "Connection": "keep-alive" },
+    },
     sepolia: {
       url: SEPOLIA_RPC_URLS[0] || "https://sepolia.infura.io/v3/9aa3d95b3bc440fa88ea12eaa4456161",
       accounts: accounts,

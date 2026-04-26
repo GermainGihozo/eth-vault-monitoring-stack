@@ -75,10 +75,38 @@ const vaultUtilization = new client.Gauge({
   registers: [register]
 });
 
-// Contract configuration
+const contractConnected = new client.Gauge({
+  name: 'vault_contract_connected',
+  help: '1 if the exporter is connected to the vault contract, 0 otherwise',
+  registers: [register]
+});
+
+// Contract configuration — read from shared deployment file if available
 const RPC_URL = process.env.RPC_URL || 'http://localhost:8545';
-const VAULT_ADDRESS = process.env.VAULT_ADDRESS || '0x5FbDB2315678afecb367f032d93F642f64180aa3';
-const METRICS_INTERVAL = process.env.METRICS_INTERVAL || 10; // seconds
+const METRICS_INTERVAL = process.env.METRICS_INTERVAL || 10;
+
+function getVaultAddress() {
+  // Try reading from shared deployment info file first
+  const deployFile = process.env.DEPLOYMENT_INFO;
+  if (deployFile) {
+    try {
+      const fs = require('fs');
+      if (fs.existsSync(deployFile)) {
+        const info = JSON.parse(fs.readFileSync(deployFile, 'utf8'));
+        if (info.proxy) {
+          console.log(`📋 Loaded vault address from deployment file: ${info.proxy}`);
+          return info.proxy;
+        }
+      }
+    } catch (e) {
+      console.warn('⚠️  Could not read deployment file:', e.message);
+    }
+  }
+  // Fall back to env var
+  return process.env.VAULT_ADDRESS || '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512';
+}
+
+const VAULT_ADDRESS = getVaultAddress();
 
 // Vault ABI (minimal for metrics)
 const VAULT_ABI = [
@@ -119,6 +147,7 @@ async function initializeBlockchain() {
     // Initial metrics collection
     await collectMetrics();
     
+    contractConnected.set(1);
     console.log('✅ Metrics exporter initialized successfully');
     
   } catch (error) {
@@ -126,10 +155,11 @@ async function initializeBlockchain() {
     
     // Set default values for offline mode
     totalEthLocked.set(0);
-    rewardMultiplier.set(500); // Default 5%
+    rewardMultiplier.set(500);
     totalDepositors.set(0);
     transactionSuccessRate.set(1);
     blockNumber.set(0);
+    contractConnected.set(0);
     
     console.log('⚠️  Running in offline mode with default values');
   }
@@ -271,11 +301,14 @@ async function collectHistoricalData() {
     });
     
     totalTransactions = depositEvents.length + withdrawEvents.length;
-    successfulTransactions = totalTransactions; // Assume all historical events were successful
+    successfulTransactions = totalTransactions;
     
     updateSuccessRate();
     updateAverageDepositSize();
     totalRewardsDistributed.set(parseFloat(ethers.formatEther(totalRewards)));
+    
+    // Update depositors count after scanning history
+    totalDepositors.set(depositorsSet.size);
     
     console.log(`📈 Historical data collected - ${depositEvents.length} deposits, ${withdrawEvents.length} withdrawals`);
     

@@ -1,7 +1,7 @@
 // Contract addresses for supported networks only
 const VAULT_ADDRESSES = {
   11155111: '0xEAebE827C8A3A4E98dFA802FC719eeBe46f06276', // Sepolia - Deployed ✅
-  31337: '0x5FbDB2315678afecb367f032d93F642f64180aa3', // Hardhat local
+  31337: '0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512', // Hardhat local
 }
 
 // Get the current chain ID and return appropriate address
@@ -9,8 +9,7 @@ export const getVaultAddress = (chainId) => {
   return VAULT_ADDRESSES[chainId] || null // Return null if network not supported
 }
 
-// Default export for backward compatibility
-export const VAULT_ADDRESS = VAULT_ADDRESSES[31337]
+export const VAULT_ADDRESS = VAULT_ADDRESSES[31337] // 0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
 
 export const VAULT_ABI = [
   {

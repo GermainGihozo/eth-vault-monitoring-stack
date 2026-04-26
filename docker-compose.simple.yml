@@ -10,15 +10,15 @@ services:
       - ./contracts:/app
       - hardhat_cache:/app/cache
       - hardhat_artifacts:/app/artifacts
-    command: npx hardhat node --hostname 0.0.0.0
+      - hardhat_state:/data
     networks:
       - vault-network
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8545 || exit 1"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
+      test: ["CMD-SHELL", "curl -s -X POST http://127.0.0.1:8545 -H 'Content-Type: application/json' --data '{\"jsonrpc\":\"2.0\",\"method\":\"net_version\",\"params\":[],\"id\":1}' | grep -q result"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   # Custom metrics exporter for blockchain data
   vault-exporter:
@@ -29,9 +29,12 @@ services:
       - "8080:8080"
     environment:
       - RPC_URL=http://hardhat-node:8545
-      - VAULT_ADDRESS=0x8A791620dd6260079BF849Dc5567aDC3F2FdC318
+      - VAULT_ADDRESS=0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512
       - PORT=8080
       - METRICS_INTERVAL=10
+      - DEPLOYMENT_INFO=/data/deployment-localhost.json
+    volumes:
+      - hardhat_state:/data
     depends_on:
       hardhat-node:
         condition: service_healthy
@@ -98,6 +101,7 @@ services:
 volumes:
   hardhat_cache:
   hardhat_artifacts:
+  hardhat_state:
   prometheus_data:
   grafana_data:
 
