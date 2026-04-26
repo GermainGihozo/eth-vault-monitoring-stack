@@ -216,7 +216,7 @@
     /* ── Bottom row ─────────────────────────────────────────────────── */
     .bottom-row {
       display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
       gap: 1rem;
     }
 
@@ -306,12 +306,13 @@
     @media (max-width: 700px) {
       .kpi-row    { grid-template-columns: 1fr 1fr; }
       .charts-row { grid-template-columns: 1fr; }
-      .bottom-row { grid-template-columns: 1fr; }
+      .bottom-row { grid-template-columns: 1fr 1fr; }
       .header-right .last-updated { display: none; }
     }
 
     @media (max-width: 480px) {
-      .kpi-row { grid-template-columns: 1fr; }
+      .kpi-row    { grid-template-columns: 1fr; }
+      .bottom-row { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -429,10 +430,57 @@
         <span class="info-key">Avg Deposit</span>
         <span class="info-val" id="avgDepositSize">—</span>
       </div>
+    </div>
+
+    <!-- Quick links -->
+    <div class="info-card">
+      <div class="info-card-title">Quick Links</div>
       <div class="info-row">
-        <span class="info-key">Quick Links</span>
+        <span class="info-key">🔍 Etherscan</span>
         <span class="info-val">
-          <a href="https://sepolia.etherscan.io/address/0xEAebE827C8A3A4E98dFA802FC719eeBe46f06276" target="_blank">Etherscan ↗</a>
+          <a href="https://sepolia.etherscan.io/address/0xEAebE827C8A3A4E98dFA802FC719eeBe46f06276" target="_blank">View Contract ↗</a>
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">📱 Frontend</span>
+        <span class="info-val">
+          <a href="http://localhost:3001" target="_blank">Open App ↗</a>
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">📊 Grafana</span>
+        <span class="info-val">
+          <a href="http://localhost:3002/d/eth-vault-monitoring" target="_blank">Dashboard ↗</a>
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">🔥 Prometheus</span>
+        <span class="info-val">
+          <a href="http://localhost:9090" target="_blank">Metrics ↗</a>
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">⚙️ Exporter</span>
+        <span class="info-val">
+          <a href="http://localhost:8080/stats" target="_blank">Stats API ↗</a>
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">❤️ Health</span>
+        <span class="info-val">
+          <a href="http://localhost:8080/health" target="_blank">Check ↗</a>
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">🐙 GitHub</span>
+        <span class="info-val">
+          <a href="https://github.com/GermainGihozo/eth-vault-monitoring-stack" target="_blank">Repository ↗</a>
+        </span>
+      </div>
+      <div class="info-row">
+        <span class="info-key">🚰 Faucet</span>
+        <span class="info-val">
+          <a href="https://sepoliafaucet.com" target="_blank">Get Test ETH ↗</a>
         </span>
       </div>
     </div>
