@@ -268,6 +268,328 @@ Then use the UID to import the dashboard JSON from `monitoring/grafana/dashboard
 
 ---
 
+## Monitoring Configuration
+
+The monitoring stack has three configurable layers: the Prometheus exporter, Prometheus itself, and Grafana. All config files live in the `monitoring/` directory.
+
+```
+monitoring/
+├── prometheus.yml                          # Prometheus scrape config
+├── exporter/
+│   ├── index.js                            # Vault metrics exporter
+│   └── package.json
+└── grafana/
+    ├── provisioning/
+    │   ├── datasources/prometheus.yml      # Auto-provision Prometheus datasource
+    │   └── dashboards/dashboard.yml        # Auto-provision dashboard loader
+    └── dashboards/
+        └── vault-dashboard.json            # Pre-built vault dashboard
+```
+
+---
+
+### Vault Exporter (`monitoring/exporter/`)
+
+The exporter is a Node.js service that reads on-chain data from the vault contract and exposes it as Prometheus metrics.
+
+#### Environment variables
+
+Set these in `docker-compose.simple.yml` under the `vault-exporter` service, or in a `.env` file when running locally:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `RPC_URL` | `http://localhost:8545` | JSON-RPC endpoint of the Ethereum node |
+| `VAULT_ADDRESS` | `0xe7f1725...` | Deployed vault proxy contract address |
+| `PORT` | `8080` | Port the exporter HTTP server listens on |
+| `METRICS_INTERVAL` | `10` | How often (seconds) to poll the chain for metrics |
+| `DEPLOYMENT_INFO` | _(optional)_ | Path to a `deployment-localhost.json` file — if set, the exporter reads the vault address from this file instead of `VAULT_ADDRESS` |
+
+#### Changing the scrape interval
+
+Edit `METRICS_INTERVAL` in `docker-compose.simple.yml`:
+
+```yaml
+vault-exporter:
+  environment:
+    - METRICS_INTERVAL=5   # poll every 5 seconds instead of 10
+```
+
+Then restart the exporter:
+
+```bash
+docker restart q1-vault-exporter-1
+```
+
+#### Changing the vault address
+
+After redeploying the contract, update `VAULT_ADDRESS`:
+
+```yaml
+vault-exporter:
+  environment:
+    - VAULT_ADDRESS=0xYourNewContractAddress
+```
+
+Then force-recreate the container:
+
+```bash
+docker-compose -f docker-compose.simple.yml up -d --force-recreate vault-exporter
+```
+
+#### Running the exporter locally (without Docker)
+
+```bash
+cd monitoring/exporter
+npm install
+
+RPC_URL=http://localhost:8545 \
+VAULT_ADDRESS=0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512 \
+METRICS_INTERVAL=10 \
+node index.js
+```
+
+Endpoints exposed:
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /metrics` | Prometheus-format metrics (scraped by Prometheus) |
+| `GET /health` | JSON health check — shows connection status |
+| `GET /stats` | JSON summary of all current vault metrics |
+
+---
+
+### Prometheus (`monitoring/prometheus.yml`)
+
+Prometheus collects metrics by scraping the exporter on a schedule.
+
+#### Current scrape config
+
+```yaml
+# monitoring/prometheus.yml
+
+global:
+  scrape_interval: 15s       # default interval for all jobs
+  evaluation_interval: 15s   # how often to evaluate alerting rules
+
+scrape_configs:
+  - job_name: 'vault-exporter'
+    static_configs:
+      - targets: ['vault-exporter:8080']
+    scrape_interval: 10s     # override: scrape vault metrics every 10s
+    metrics_path: /metrics
+
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']   # Prometheus scrapes itself
+
+  - job_name: 'hardhat-node'
+    static_configs:
+      - targets: ['hardhat-node:8545']
+    scrape_interval: 30s
+    metrics_path: /metrics
+```
+
+#### Changing the scrape interval
+
+Edit `monitoring/prometheus.yml` and change `scrape_interval` under the `vault-exporter` job:
+
+```yaml
+- job_name: 'vault-exporter'
+  scrape_interval: 5s    # scrape every 5 seconds
+```
+
+Then reload Prometheus without restarting:
+
+```bash
+curl -X POST http://localhost:9090/-/reload
+```
+
+Or restart the container:
+
+```bash
+docker restart q1-prometheus-1
+```
+
+#### Adding a new scrape target
+
+To monitor another service, add a new job to `monitoring/prometheus.yml`:
+
+```yaml
+- job_name: 'my-service'
+  static_configs:
+    - targets: ['my-service:PORT']
+  metrics_path: /metrics
+  scrape_interval: 15s
+```
+
+#### Setting up alerting rules
+
+Create a file `monitoring/alert-rules.yml`:
+
+```yaml
+groups:
+  - name: vault-alerts
+    rules:
+      - alert: VaultContractOffline
+        expr: vault_contract_connected == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Vault contract is offline"
+
+      - alert: LowTransactionSuccessRate
+        expr: vault_transaction_success_rate < 0.95
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Transaction success rate dropped below 95%"
+```
+
+Then reference it in `monitoring/prometheus.yml`:
+
+```yaml
+rule_files:
+  - "alert-rules.yml"
+```
+
+#### Useful Prometheus queries
+
+```promql
+# Current ETH locked
+vault_total_eth_locked
+
+# Success rate as percentage
+vault_transaction_success_rate * 100
+
+# APY percentage
+vault_reward_multiplier / 100
+
+# Transaction rate per minute (last 5 min)
+rate(vault_transactions_total[5m]) * 60
+
+# ETH locked change over last hour
+delta(vault_total_eth_locked[1h])
+
+# Is the contract online?
+vault_contract_connected
+```
+
+---
+
+### Grafana (`monitoring/grafana/`)
+
+Grafana reads from Prometheus and renders the dashboards.
+
+#### Datasource provisioning
+
+The file `monitoring/grafana/provisioning/datasources/prometheus.yml` auto-provisions the Prometheus datasource on first startup — no manual setup needed:
+
+```yaml
+# monitoring/grafana/provisioning/datasources/prometheus.yml
+
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090   # internal Docker network hostname
+    isDefault: true
+    editable: true
+```
+
+To point Grafana at a different Prometheus instance, change the `url` field and restart Grafana:
+
+```bash
+docker restart q1-grafana-1
+```
+
+#### Dashboard provisioning
+
+The file `monitoring/grafana/provisioning/dashboards/dashboard.yml` tells Grafana where to load dashboard JSON files from:
+
+```yaml
+# monitoring/grafana/provisioning/dashboards/dashboard.yml
+
+apiVersion: 1
+providers:
+  - name: 'default'
+    type: file
+    updateIntervalSeconds: 10      # reload dashboards every 10s if files change
+    allowUiUpdates: true           # allow editing dashboards in the UI
+    options:
+      path: /var/lib/grafana/dashboards
+```
+
+Any `.json` file placed in `monitoring/grafana/dashboards/` is automatically loaded.
+
+#### Grafana environment variables
+
+Set these in `docker-compose.simple.yml` under the `grafana` service:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `GF_SECURITY_ADMIN_PASSWORD` | `admin` | Admin user password |
+| `GF_USERS_ALLOW_SIGN_UP` | `false` | Disable public sign-up |
+| `GF_SERVER_HTTP_PORT` | `3000` | Internal port (mapped to 3002 externally) |
+| `GF_INSTALL_PLUGINS` | _(list)_ | Comma-separated list of plugins to install on startup |
+
+#### Changing the admin password
+
+```yaml
+grafana:
+  environment:
+    - GF_SECURITY_ADMIN_PASSWORD=mysecurepassword
+```
+
+Restart Grafana:
+
+```bash
+docker restart q1-grafana-1
+```
+
+#### Persisting Grafana data
+
+Grafana stores dashboards, users, and settings in the `grafana_data` Docker volume. This survives container restarts but is wiped by `docker-compose down --volumes`.
+
+To back up Grafana data:
+
+```bash
+docker run --rm \
+  -v q1_grafana_data:/data \
+  -v $(pwd):/backup \
+  alpine tar czf /backup/grafana-backup.tar.gz /data
+```
+
+To restore:
+
+```bash
+docker run --rm \
+  -v q1_grafana_data:/data \
+  -v $(pwd):/backup \
+  alpine tar xzf /backup/grafana-backup.tar.gz -C /
+```
+
+#### Changing the dashboard refresh rate
+
+The vault dashboard auto-refreshes every 5 seconds. To change it:
+
+1. Open the dashboard in Grafana
+2. Click the **⚙ Dashboard settings** icon (top right)
+3. Under **Time options** → set **Auto refresh** to your preferred interval
+4. Click **Save dashboard**
+
+Or edit `monitoring/grafana/dashboards/vault-dashboard.json` directly:
+
+```json
+{
+  "refresh": "10s"
+}
+```
+
+---
+
 ## Smart Contract Security
 
 The contracts were audited with [Aderyn](https://github.com/Cyfrin/aderyn) before deployment.
