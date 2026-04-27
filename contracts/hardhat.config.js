@@ -72,6 +72,15 @@ module.exports = {
         "User-Agent": "hardhat"
       }
     },
+    tenderly: {
+      url: process.env.TENDERLY_FORK_URL || "https://rpc.tenderly.co/fork/your-fork-id",
+      accounts: accounts,
+      chainId: 11155111, // Sepolia chain ID (forks maintain original chain ID)
+      timeout: 120000,
+      httpHeaders: {
+        "User-Agent": "hardhat"
+      }
+    },
   },
   paths: {
     sources: "./contracts",

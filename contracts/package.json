@@ -10,7 +10,9 @@
     "deploy:sepolia": "hardhat run scripts/deploy-multichain.js --network sepolia",
     "deploy:mainnet": "hardhat run scripts/deploy-multichain.js --network mainnet",
     "deploy:local": "hardhat run scripts/deploy-local.js --network localhost",
+    "deploy:tenderly": "hardhat run scripts/deploy.js --network tenderly",
     "upgrade": "hardhat run scripts/upgrade.js --network localhost",
+    "upgrade:tenderly": "hardhat run scripts/upgrade.js --network tenderly",
     "audit": "node scripts/audit.js",
     "node": "hardhat node",
     "clean": "hardhat clean",
@@ -18,7 +20,10 @@
     "verify:mainnet": "hardhat verify --network mainnet",
     "check-setup": "node scripts/check-setup.js",
     "test-rpc": "node scripts/test-rpc.js",
-    "test:upgrade": "hardhat run scripts/tenderly-upgrade-test.js --network sepolia"
+    "test:upgrade": "hardhat run scripts/tenderly-upgrade-test.js --network sepolia",
+    "test:upgrade:tenderly": "hardhat run scripts/tenderly-upgrade-test.js --network tenderly",
+    "upgrade:sepolia": "hardhat run scripts/upgrade-sepolia.js --network sepolia",
+    "tenderly:double-multiplier": "hardhat run scripts/tenderly-double-multiplier.js --network tenderly"
   },
   "keywords": [
     "ethereum",

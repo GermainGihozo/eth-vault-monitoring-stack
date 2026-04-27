@@ -620,6 +620,88 @@ This deploys VaultV2 and upgrades the proxy. User balances and `totalEthLocked` 
 
 ---
 
+## Tenderly Fork Testing (Recommended)
+
+For safe upgrade testing without spending real ETH, use Tenderly forks:
+
+### Quick Start (5 minutes)
+
+1. **Create a Tenderly account** at [https://tenderly.co](https://tenderly.co)
+
+2. **Create a Sepolia fork** in the Tenderly dashboard
+
+3. **Copy the fork RPC URL** and add to `contracts/.env`:
+   ```env
+   TENDERLY_FORK_URL=https://rpc.tenderly.co/fork/your-fork-id
+   ```
+
+4. **Deploy and test the upgrade**:
+   ```bash
+   cd contracts
+   
+   # Deploy V1 to Tenderly fork
+   npm run deploy:tenderly
+   
+   # Run upgrade simulation
+   npm run test:upgrade:tenderly
+   
+   # Optional: Double the reward multiplier
+   npm run tenderly:double-multiplier
+   ```
+
+5. **Verify results** in the Tenderly dashboard:
+   - View all transactions
+   - Inspect state changes
+   - Debug any issues
+
+### Benefits of Tenderly Testing
+
+✅ **Zero Cost** — No real ETH spent on gas  
+✅ **Instant Feedback** — Transactions confirm immediately  
+✅ **State Inspection** — See exactly what changed in storage  
+✅ **Debugging** — Step through execution with full visibility  
+✅ **Safe** — Test dangerous operations without risk  
+✅ **Reproducible** — Share fork URL with team  
+
+### Detailed Guides
+
+- **Quick Start**: See [TENDERLY_QUICKSTART.md](./contracts/TENDERLY_QUICKSTART.md)
+- **Full Setup**: See [TENDERLY_SETUP_GUIDE.md](./TENDERLY_SETUP_GUIDE.md)
+- **Checklist**: See [TENDERLY_CHECKLIST.md](./TENDERLY_CHECKLIST.md)
+
+### Expected Output
+
+```
+🔄 Starting Tenderly Fork Upgrade Simulation...
+
+📋 Pre-Upgrade State Analysis
+================================
+Total ETH Locked: 1.5 ETH
+Reward Multiplier: 500 basis points
+Contract Version: 1.0.0
+
+🚀 Performing V1 → V2 Upgrade...
+✅ Upgrade transaction completed
+
+📊 Post-Upgrade State Verification
+===================================
+Total ETH Locked: 1.5 ETH ✅ (Preserved)
+Contract Version: 2.0.0 ✅ (Updated)
+
+🔍 Upgrade Verification Results
+================================
+✅ Total ETH Locked Preserved: PASS
+✅ Version Updated: PASS
+✅ User1 Balance Preserved: PASS
+✅ User2 Balance Preserved: PASS
+✅ Upgrade Timestamp Set: PASS
+
+🎉 Upgrade Simulation Completed Successfully!
+✅ ALL CHECKS PASSED - Upgrade is safe for production
+```
+
+---
+
 ## Project Structure
 
 ```
@@ -691,3 +773,15 @@ docker-compose -f docker-compose.simple.yml down --volumes
 ## License
 
 MIT — see [LICENSE](LICENSE)
+
+
+
+
+docker-compose -f docker-compose.simple.yml up -d --build
+
+docker-compose -f docker-compose.simple.yml ps
+
+npm run deploy:local
+
+npm run dev
+
